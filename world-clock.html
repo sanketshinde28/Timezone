@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Time</title>
+<style>
+  :root{
+    --bg:#0f1115;
+    --card:#171a21;
+    --card-border:#262b36;
+    --text:#e8eaed;
+    --muted:#8a8f98;
+    --accent:#5b8cff;
+    --accent-soft:#5b8cff22;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh;
+    padding:32px 16px 60px;
+  }
+  .wrap{max-width:900px;margin:0 auto;}
+  header{text-align:center;margin-bottom:28px;}
+  header h1{font-size:1.8rem;font-weight:600;letter-spacing:-0.02em;}
+  header p{color:var(--muted);margin-top:6px;font-size:0.95rem;}
+
+  .add-row{
+    display:flex;
+    gap:10px;
+    margin-bottom:8px;
+    flex-wrap:wrap;
+    position:relative;
+  }
+  input#tzSearch{
+    flex:1;
+    min-width:220px;
+    background:var(--card);
+    color:var(--text);
+    border:1px solid var(--card-border);
+    padding:12px 14px;
+    border-radius:10px;
+    font-size:0.95rem;
+    outline:none;
+  }
+  input#tzSearch:focus{border-color:var(--accent);}
+  input#tzSearch::placeholder{color:var(--muted);}
+  button.add-btn{
+    background:var(--accent);
+    color:#fff;
+    border:none;
+    padding:12px 22px;
+    border-radius:10px;
+    font-size:0.95rem;
+    font-weight:600;
+    cursor:pointer;
+    transition:opacity 0.15s;
+  }
+  button.add-btn:hover{opacity:0.88;}
+
+  .suggestions{
+    position:absolute;
+    top:52px;
+    left:0;
+    right:96px;
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:10px;
+    max-height:260px;
+    overflow-y:auto;
+    z-index:20;
+    display:none;
+  }
+  .suggestions.show{display:block;}
+  .suggestion-item{
+    padding:10px 14px;
+    cursor:pointer;
+    font-size:0.9rem;
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .suggestion-item:hover, .suggestion-item.active{background:var(--accent-soft);}
+  .suggestion-item .abbr{color:var(--muted);font-size:0.78rem;}
+  .hint{color:var(--muted);font-size:0.78rem;margin-bottom:24px;}
+
+  .map-card{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:14px;
+    padding:14px;
+    margin-bottom:28px;
+  }
+  .map-title{font-size:0.85rem;color:var(--muted);margin-bottom:10px;padding-left:4px;}
+  .map-container{
+    position:relative;
+    width:100%;
+    aspect-ratio:2/1;
+    background:#0c1420 url('https://upload.wikimedia.org/wikipedia/commons/8/83/Equirectangular_projection_SW.jpg') center/cover no-repeat;
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .map-container::after{
+    content:'';
+    position:absolute;
+    inset:0;
+    background:linear-gradient(180deg, rgba(15,17,21,0.15), rgba(15,17,21,0.35));
+    pointer-events:none;
+  }
+  .pin{
+    position:absolute;
+    width:10px;
+    height:10px;
+    background:var(--accent);
+    border:2px solid #fff;
+    border-radius:50%;
+    transform:translate(-50%,-50%);
+    box-shadow:0 0 0 4px var(--accent-soft);
+    cursor:default;
+    z-index:5;
+  }
+  .pin-label{
+    position:absolute;
+    transform:translate(-50%,-140%);
+    background:#000000cc;
+    color:#fff;
+    font-size:0.68rem;
+    padding:2px 6px;
+    border-radius:5px;
+    white-space:nowrap;
+    pointer-events:none;
+    z-index:6;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+    gap:14px;
+  }
+  .card{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:14px;
+    padding:20px;
+    position:relative;
+  }
+  .card .remove{
+    position:absolute;
+    top:12px;
+    right:12px;
+    background:transparent;
+    border:none;
+    color:var(--muted);
+    font-size:1.1rem;
+    cursor:pointer;
+    line-height:1;
+  }
+  .card .remove:hover{color:#ff6b6b;}
+  .card .place{
+    font-weight:600;
+    font-size:1.02rem;
+    margin-bottom:2px;
+    padding-right:20px;
+  }
+  .card .offset{
+    color:var(--muted);
+    font-size:0.8rem;
+    margin-bottom:14px;
+  }
+  .card .time{
+    font-size:2rem;
+    font-weight:700;
+    letter-spacing:-0.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .card .date{
+    color:var(--muted);
+    font-size:0.85rem;
+    margin-top:4px;
+  }
+  .empty{
+    text-align:center;
+    color:var(--muted);
+    padding:40px 20px;
+    border:1px dashed var(--card-border);
+    border-radius:14px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>World Time</h1>
+    <p>Search a city, country, or abbreviation (IST, PST, EST...) and add it to your board</p>
+  </header>
+
+  <div class="add-row">
+    <input type="text" id="tzSearch" placeholder="Search e.g. IST, PST, Tokyo, Germany..." autocomplete="off">
+    <button class="add-btn" onclick="addClock()">Add</button>
+    <div id="suggestions" class="suggestions"></div>
+  </div>
+  <div class="hint">Tip: type an abbreviation like IST, PST, EST, GMT, CET, JST, AEST, or a city/country name, then press Enter or click Add.</div>
+
+  <div id="grid" class="grid"></div>
+  <div id="emptyMsg" class="empty" style="display:none;">No clocks yet, search above and hit Add.</div>
+  
+    <div class="map-card">
+    <div class="map-title">Your timezones on the map</div>
+    <div class="map-container" id="mapContainer"></div>
+  </div>
+</div>
+
+<script>
+const timezones = [
+  {label:"New York (USA)", tz:"America/New_York", abbr:"EST/EDT", lat:40.7, lon:-74.0},
+  {label:"Los Angeles (USA)", tz:"America/Los_Angeles", abbr:"PST/PDT", lat:34.0, lon:-118.2},
+  {label:"Chicago (USA)", tz:"America/Chicago", abbr:"CST/CDT", lat:41.9, lon:-87.6},
+  {label:"Denver (USA)", tz:"America/Denver", abbr:"MST/MDT", lat:39.7, lon:-105.0},
+  {label:"Toronto (Canada)", tz:"America/Toronto", abbr:"EST/EDT", lat:43.7, lon:-79.4},
+  {label:"Mexico City (Mexico)", tz:"America/Mexico_City", abbr:"CST", lat:19.4, lon:-99.1},
+  {label:"Sao Paulo (Brazil)", tz:"America/Sao_Paulo", abbr:"BRT", lat:-23.5, lon:-46.6},
+  {label:"Buenos Aires (Argentina)", tz:"America/Argentina/Buenos_Aires", abbr:"ART", lat:-34.6, lon:-58.4},
+  {label:"London (UK)", tz:"Europe/London", abbr:"GMT/BST", lat:51.5, lon:-0.1},
+  {label:"Paris (France)", tz:"Europe/Paris", abbr:"CET/CEST", lat:48.9, lon:2.3},
+  {label:"Berlin (Germany)", tz:"Europe/Berlin", abbr:"CET/CEST", lat:52.5, lon:13.4},
+  {label:"Madrid (Spain)", tz:"Europe/Madrid", abbr:"CET/CEST", lat:40.4, lon:-3.7},
+  {label:"Rome (Italy)", tz:"Europe/Rome", abbr:"CET/CEST", lat:41.9, lon:12.5},
+  {label:"Athens (Greece)", tz:"Europe/Athens", abbr:"EET/EEST", lat:38.0, lon:23.7},
+  {label:"Moscow (Russia)", tz:"Europe/Moscow", abbr:"MSK", lat:55.75, lon:37.6},
+  {label:"Istanbul (Turkey)", tz:"Europe/Istanbul", abbr:"TRT", lat:41.0, lon:28.9},
+  {label:"Dubai (UAE)", tz:"Asia/Dubai", abbr:"GST", lat:25.2, lon:55.3},
+  {label:"Mumbai / New Delhi (India)", tz:"Asia/Kolkata", abbr:"IST", lat:19.1, lon:72.9},
+  {label:"Karachi (Pakistan)", tz:"Asia/Karachi", abbr:"PKT", lat:24.9, lon:67.0},
+  {label:"Dhaka (Bangladesh)", tz:"Asia/Dhaka", abbr:"BST-BD", lat:23.8, lon:90.4},
+  {label:"Bangkok (Thailand)", tz:"Asia/Bangkok", abbr:"ICT", lat:13.75, lon:100.5},
+  {label:"Jakarta (Indonesia)", tz:"Asia/Jakarta", abbr:"WIB", lat:-6.2, lon:106.8},
+  {label:"Singapore", tz:"Asia/Singapore", abbr:"SGT", lat:1.35, lon:103.8},
+  {label:"Hong Kong", tz:"Asia/Hong_Kong", abbr:"HKT", lat:22.3, lon:114.2},
+  {label:"Shanghai / Beijing (China)", tz:"Asia/Shanghai", abbr:"CST-CN", lat:31.2, lon:121.5},
+  {label:"Tokyo (Japan)", tz:"Asia/Tokyo", abbr:"JST", lat:35.7, lon:139.7},
+  {label:"Seoul (South Korea)", tz:"Asia/Seoul", abbr:"KST", lat:37.6, lon:127.0},
+  {label:"Sydney (Australia)", tz:"Australia/Sydney", abbr:"AEST/AEDT", lat:-33.9, lon:151.2},
+  {label:"Perth (Australia)", tz:"Australia/Perth", abbr:"AWST", lat:-31.95, lon:115.9},
+  {label:"Auckland (New Zealand)", tz:"Pacific/Auckland", abbr:"NZST/NZDT", lat:-36.85, lon:174.75},
+  {label:"Cairo (Egypt)", tz:"Africa/Cairo", abbr:"EET", lat:30.0, lon:31.2},
+  {label:"Johannesburg (South Africa)", tz:"Africa/Johannesburg", abbr:"SAST", lat:-26.2, lon:28.0},
+  {label:"Lagos (Nigeria)", tz:"Africa/Lagos", abbr:"WAT", lat:6.5, lon:3.4},
+  {label:"Nairobi (Kenya)", tz:"Africa/Nairobi", abbr:"EAT", lat:-1.3, lon:36.8},
+  {label:"Honolulu (USA)", tz:"Pacific/Honolulu", abbr:"HST", lat:21.3, lon:-157.85},
+  {label:"Reykjavik (Iceland)", tz:"Atlantic/Reykjavik", abbr:"GMT", lat:64.1, lon:-21.9}
+];
+
+const searchInput = document.getElementById('tzSearch');
+const suggestionsBox = document.getElementById('suggestions');
+let state = [];
+let activeIndex = -1;
+let currentMatches = [];
+
+function getMatches(query){
+  const q = query.trim().toLowerCase();
+  if(!q) return [];
+  return timezones.filter(t=>
+    t.label.toLowerCase().includes(q) ||
+    t.tz.toLowerCase().includes(q) ||
+    t.abbr.toLowerCase().includes(q)
+  ).slice(0, 8);
+}
+
+function renderSuggestions(){
+  const q = searchInput.value;
+  currentMatches = getMatches(q);
+  activeIndex = -1;
+  if(currentMatches.length === 0){
+    suggestionsBox.classList.remove('show');
+    suggestionsBox.innerHTML = '';
+    return;
+  }
+  suggestionsBox.innerHTML = currentMatches.map((t,i)=>
+    '<div class="suggestion-item" data-index="'+i+'" onclick="selectMatch('+i+')">' +
+    '<span>'+t.label+'</span><span class="abbr">'+t.abbr+'</span></div>'
+  ).join('');
+  suggestionsBox.classList.add('show');
+}
+
+function selectMatch(i){
+  const t = currentMatches[i];
+  if(!t) return;
+  addTimezone(t);
+  searchInput.value = '';
+  suggestionsBox.classList.remove('show');
+  searchInput.focus();
+}
+
+searchInput.addEventListener('input', renderSuggestions);
+searchInput.addEventListener('keydown', function(e){
+  if(e.key === 'ArrowDown'){
+    e.preventDefault();
+    if(currentMatches.length===0) return;
+    activeIndex = (activeIndex+1) % currentMatches.length;
+    updateActiveHighlight();
+  } else if(e.key === 'ArrowUp'){
+    e.preventDefault();
+    if(currentMatches.length===0) return;
+    activeIndex = (activeIndex-1+currentMatches.length) % currentMatches.length;
+    updateActiveHighlight();
+  } else if(e.key === 'Enter'){
+    e.preventDefault();
+    if(activeIndex >= 0 && currentMatches[activeIndex]){
+      selectMatch(activeIndex);
+    } else {
+      addClock();
+    }
+  } else if(e.key === 'Escape'){
+    suggestionsBox.classList.remove('show');
+  }
+});
+document.addEventListener('click', function(e){
+  if(!e.target.closest('.add-row')) suggestionsBox.classList.remove('show');
+});
+
+function updateActiveHighlight(){
+  Array.prototype.forEach.call(suggestionsBox.children, function(el,i){
+    el.classList.toggle('active', i===activeIndex);
+  });
+}
+
+function addClock(){
+  const matches = getMatches(searchInput.value);
+  if(matches.length === 0){
+    searchInput.style.borderColor = '#ff6b6b';
+    setTimeout(function(){ searchInput.style.borderColor = ''; }, 700);
+    return;
+  }
+  addTimezone(matches[0]);
+  searchInput.value = '';
+  suggestionsBox.classList.remove('show');
+}
+
+function addTimezone(t){
+  if(!t) return;
+  if(!state.find(function(c){ return c.tz===t.tz; })){
+    state.push(t);
+    render();
+  }
+}
+
+function removeClock(tz){
+  state = state.filter(function(c){ return c.tz!==tz; });
+  render();
+}
+
+function latLonToPercent(lat, lon){
+  const x = ((lon + 180) / 360) * 100;
+  const y = ((90 - lat) / 180) * 100;
+  return {x: x, y: y};
+}
+
+function renderMap(){
+  const map = document.getElementById('mapContainer');
+  map.innerHTML = '';
+  state.forEach(function(c){
+    const pos = latLonToPercent(c.lat, c.lon);
+    const pin = document.createElement('div');
+    pin.className = 'pin';
+    pin.style.left = pos.x + '%';
+    pin.style.top = pos.y + '%';
+    map.appendChild(pin);
+
+    const label = document.createElement('div');
+    label.className = 'pin-label';
+    label.style.left = pos.x + '%';
+    label.style.top = pos.y + '%';
+    label.textContent = c.abbr;
+    map.appendChild(label);
+  });
+}
+
+function render(){
+  const grid = document.getElementById('grid');
+  const emptyMsg = document.getElementById('emptyMsg');
+  grid.innerHTML = '';
+  if(state.length===0){
+    emptyMsg.style.display='block';
+    renderMap();
+    return;
+  }
+  emptyMsg.style.display='none';
+  state.forEach(function(c){
+    const card = document.createElement('div');
+    card.className='card';
+    const id = c.tz.replace(/\//g,'_');
+    card.innerHTML =
+      '<button class="remove" onclick="removeClock(\''+c.tz+'\')">\u2715</button>' +
+      '<div class="place">'+c.label+'</div>' +
+      '<div class="offset" id="offset-'+id+'">'+c.abbr+'</div>' +
+      '<div class="time" id="time-'+id+'">--:--:--</div>' +
+      '<div class="date" id="date-'+id+'"></div>';
+    grid.appendChild(card);
+  });
+  renderMap();
+  tick();
+}
+
+function tick(){
+  const now = new Date();
+  state.forEach(function(c){
+    const id = c.tz.replace(/\//g,'_');
+    const timeEl = document.getElementById('time-'+id);
+    const dateEl = document.getElementById('date-'+id);
+    if(!timeEl) return;
+    try{
+      const timeStr = new Intl.DateTimeFormat('en-US',{
+        timeZone:c.tz, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:true
+      }).format(now);
+      const dateStr = new Intl.DateTimeFormat('en-US',{
+        timeZone:c.tz, weekday:'short', month:'short', day:'numeric', year:'numeric'
+      }).format(now);
+      timeEl.textContent = timeStr;
+      dateEl.textContent = dateStr;
+    }catch(e){}
+  });
+}
+
+setInterval(tick, 1000);
+
+addTimezone(timezones.find(function(t){ return t.abbr==='IST'; }));
+addTimezone(timezones.find(function(t){ return t.abbr==='PST/PDT'; }));
+addTimezone(timezones.find(function(t){ return t.abbr==='GMT/BST'; }));
+</script>
+</body>
+</html>
